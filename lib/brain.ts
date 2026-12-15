@@ -7,7 +7,19 @@ export type Kind = "welcome" | "profile_saved" | "draft";
 
 const MODEL_BASE = process.env.MODEL_API_BASE || "https://openrouter.ai/api/v1";
 export const DEFAULT_MODEL = "anthropic/claude-haiku-5.5";
-export const FALLBACK_MODEL = "meta-llama/llama-3.3-70b-instruct";
+const OPENROUTER_BACKUP = "meta-llama/llama-3.3-70b-instruct";
+
+// The models to try, best first. MODEL_FALLBACKS is a comma-separated list of backups on the same provider.
+export function modelChain(): string[] {
+  const primary = process.env.MODEL_NAME || DEFAULT_MODEL;
+  const backups = process.env.MODEL_FALLBACKS
+    ? process.env.MODEL_FALLBACKS.split(",").map((m) => m.trim()).filter(Boolean)
+    : MODEL_BASE.includes("openrouter") ? [OPENROUTER_BACKUP] : [];
+  return [primary, ...backups.filter((m) => m !== primary)];
+}
+
+// A model that just ran out of quota is skipped for a few minutes, so replies don't wait on a refusal every time.
+const resting = new Map<string, number>();
 const UA = "PitchText/1.0";
 
 export const WELCOME = [
@@ -96,7 +108,6 @@ export async function think(input: {
   profile?: string | null;
 }): Promise<BrainResult> {
   const started = Date.now();
-  const model = process.env.MODEL_NAME || DEFAULT_MODEL;
 
   if (isStart(input.text)) {
     return { reply: WELCOME, model: "none (fixed welcome)", latencyMs: Date.now() - started, kind: "welcome", flag: null };
@@ -125,15 +136,19 @@ export async function think(input: {
     { role: "user", content: input.text.slice(0, 6000) },
   ];
 
-  // Best writer first; if it errors or stalls, a fast open model answers instead.
-  const order = model === FALLBACK_MODEL ? [model] : [model, FALLBACK_MODEL];
+  // Best writer first; if it errors, stalls or is out of quota, the next model in the chain answers.
+  const chain = modelChain();
+  const order = chain.filter((m) => (resting.get(m) ?? 0) < Date.now());
+  if (order.length === 0) order.push(chain[chain.length - 1]);
   let lastError: unknown;
-  for (const name of order) {
+  for (const [i, name] of order.entries()) {
+    if (Date.now() - started > 45_000) break;
     try {
-      const out = await callModel(name, messages, key, name === order[0] ? 28_000 : 20_000);
+      const out = await callModel(name, messages, key, i === 0 ? 25_000 : 15_000);
       return { ...out, latencyMs: Date.now() - started, kind: "draft" };
     } catch (e) {
       lastError = e;
+      if (/error (402|429)/.test(String(e))) resting.set(name, Date.now() + 5 * 60_000);
       console.error(`model ${name} failed`, e);
     }
   }
@@ -152,7 +167,7 @@ async function callModel(
     const res = await fetch(`${MODEL_BASE}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": UA },
-      body: JSON.stringify({ model: name, messages, temperature: 0.5, max_tokens: 800 }),
+      body: JSON.stringify({ model: name, messages, temperature: 0.5, max_tokens: 2000 }),
       signal: ctrl.signal,
     });
     if (!res.ok) throw new Error(`Model provider error ${res.status}: ${(await res.text()).slice(0, 300)}`);

@@ -17,7 +17,7 @@ const SCRIPT: Line[][] = [
     {
       from: "them",
       text: "Your checkout taking 6 seconds is costing you sales right when buyers are ready to pay. Here's how I'd fix it this week: profile the checkout to find what blocks the first paint, cut and defer the heavy scripts, then cache cart and product calls at the edge. I've done speed work like this on [your similar project]. Quick question: is it slow on mobile, desktop or both? I can start today.",
-      meta: "Claude Haiku 5.5, 1.3s",
+      meta: "Gemini 4 Hydrogen, 1.3s",
     },
   ],
   [
@@ -26,14 +26,14 @@ const SCRIPT: Line[][] = [
       text: "Hi dear, I saw your profile. Text me on Telegram to start. There is a $25 onboarding fee for the task portal.",
     },
     { from: "flag", text: "Heads up: they want a $25 fee and to move you to Telegram. That's a common scam." },
-    { from: "them", text: "Thanks for reaching out, but I only take work and payment through Upwork.", meta: "Claude Haiku 5.5, 0.9s" },
+    { from: "them", text: "Thanks for reaching out, but I only take work and payment through Upwork.", meta: "Gemini 4 Hydrogen, 0.9s" },
   ],
   [
     { from: "me", text: "Client says: can you do it for $150 instead?" },
     {
       from: "them",
       text: "I'd love to help, and I hear you on budget. For $150 I can fix the two slowdowns with the biggest payoff and hand you a short list for the rest. The full job stays at $300. Which works better for you?",
-      meta: "Claude Haiku 5.5, 1.1s",
+      meta: "Gemini 4 Hydrogen, 1.1s",
     },
   ],
   [
@@ -41,7 +41,7 @@ const SCRIPT: Line[][] = [
     {
       from: "them",
       text: "For $150 I'll fix the two biggest slowdowns and list the rest. The full job is $300. Which do you prefer?",
-      meta: "Claude Haiku 5.5, 0.7s",
+      meta: "Gemini 4 Hydrogen, 0.7s",
     },
   ],
 ];

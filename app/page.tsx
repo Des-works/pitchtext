@@ -133,7 +133,7 @@ export default async function Home() {
 
       <footer className="wrap foot">
         <p>
-          Proposals are written by <code>{model}</code>, with an open model as backup. Every reply shows which model wrote it and how long it took. Phone
+          Proposals are written by <code>{model}</code>, with lighter models as backup. Every reply shows which model wrote it and how long it took. Phone
           numbers never leave the server; we keep a one-way hash.
         </p>
         <p>

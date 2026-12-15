@@ -100,3 +100,12 @@ test("store keeps a newest-first feed and running stats", async () => {
   assert.equal(await claimEvent("e1"), true);
   assert.equal(await claimEvent("e1"), false);
 });
+
+test("modelChain puts the primary first and adds backups from MODEL_FALLBACKS", async () => {
+  process.env.MODEL_NAME = "gemini-4-hydrogen";
+  process.env.MODEL_FALLBACKS = "gemini-3.5-flash-lite, gemini-3.1-flash-lite,gemini-4-hydrogen";
+  const { modelChain } = await import("../lib/brain.ts");
+  assert.deepEqual(modelChain(), ["gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+  delete process.env.MODEL_NAME;
+  delete process.env.MODEL_FALLBACKS;
+});
