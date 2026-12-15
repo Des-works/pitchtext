@@ -1,5 +1,6 @@
-import { think, type Msg } from "../../../lib/brain.ts";
-import { json, preflight, rateLimited } from "../../../lib/http.ts";
+import { isStart, profileFrom, think, type Msg } from "../../../lib/brain.ts";
+import { clientIp, json, preflight } from "../../../lib/http.ts";
+import { checkBudget, checkIp, limitMessage } from "../../../lib/limits.ts";
 import { redact } from "../../../lib/redact.ts";
 import { addTurn } from "../../../lib/store.ts";
 
@@ -9,9 +10,6 @@ export const maxDuration = 60;
 // Browser tester: same brain as the phone number. Stateless; the caller can pass prior turns.
 // Accepts a few common field names so external testers can call it without special casing.
 export async function POST(req: Request) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
-  if (rateLimited(ip)) return json({ error: "Too many requests, try again in a minute." }, 429);
-
   let body: any = {};
   try {
     body = await req.json();
@@ -20,6 +18,18 @@ export async function POST(req: Request) {
   }
   const text = String(body.message ?? body.text ?? body.input ?? body.prompt ?? "").trim();
   if (!text) return json({ error: "Missing message" }, 400);
+
+  try {
+    const ipVerdict = await checkIp(clientIp(req));
+    if (ipVerdict !== "ok") return json({ error: limitMessage(ipVerdict), limited: ipVerdict }, 429);
+    const usesModel = !isStart(text) && !profileFrom(text);
+    if (usesModel) {
+      const budget = await checkBudget();
+      if (budget !== "ok") return json({ error: limitMessage(budget), limited: budget }, 429);
+    }
+  } catch (e) {
+    console.error("limit check failed", e);
+  }
 
   const history: Msg[] = Array.isArray(body.history)
     ? body.history
@@ -37,8 +47,9 @@ export async function POST(req: Request) {
       reply: redact(r.reply),
       model: r.model,
       latencyMs: r.latencyMs,
+      flag: r.flag,
     }).catch((e) => console.error("addTurn failed", e));
-    return json({ reply: r.reply, text: r.reply, model: r.model, latency_ms: r.latencyMs, kind: r.kind });
+    return json({ reply: r.reply, text: r.reply, model: r.model, latency_ms: r.latencyMs, kind: r.kind, flag: r.flag });
   } catch (e) {
     console.error("brain failed", e);
     return json({ error: "The writer is busy, try again in a moment." }, 502);

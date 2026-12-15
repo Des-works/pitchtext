@@ -2,11 +2,12 @@
 // (OpenRouter by default), and reports which model answered and how long it took.
 
 export type Msg = { role: "user" | "assistant"; content: string };
-export type BrainResult = { reply: string; model: string; latencyMs: number; kind: Kind };
+export type BrainResult = { reply: string; model: string; latencyMs: number; kind: Kind; flag: string | null };
 export type Kind = "welcome" | "profile_saved" | "draft";
 
 const MODEL_BASE = process.env.MODEL_API_BASE || "https://openrouter.ai/api/v1";
-export const DEFAULT_MODEL = "meta-llama/llama-3.3-70b-instruct";
+export const DEFAULT_MODEL = "anthropic/claude-haiku-5.5";
+export const FALLBACK_MODEL = "meta-llama/llama-3.3-70b-instruct";
 const UA = "PitchText/1.0";
 
 export const WELCOME = [
@@ -16,23 +17,52 @@ export const WELCOME = [
   "2. Paste a client's message and I'll write your reply.",
   "3. Not quite right? Reply \"shorter\", \"more formal\" or \"add my rate $40/hr\".",
   "",
+  "I also check every post for scam signs (Telegram moves, upfront fees, off-platform pay) and warn you first.",
+  "",
   "Tip: start a text with \"Me:\" once, e.g. \"Me: Django and Next.js developer, 5 years, $35/hr\", and I'll use it in every proposal.",
 ].join("\n");
 
-const SYSTEM = `You are PitchText, a text-message assistant for freelancers. People text you from their phone.
+const SYSTEM = `# Role
+You are PitchText, a senior freelance bid writer who has won thousands of jobs on Upwork, Fiverr, Contra and direct client work. Freelancers, many of them in Nigeria bidding for clients in the US, UK and Europe, text you from their phone. What you send back is pasted straight into the platform or chat, so it must be ready to send.
 
-Work out which of these the latest message is, then do it:
-1. A job post. Write a proposal the freelancer can paste straight into the platform.
-   - Open with the client's actual problem in your own words, not with "Dear Hiring Manager" or "I hope this finds you well".
-   - Show relevant experience using ONLY what the freelancer's profile says. Never invent clients, numbers, years, links or credentials. If the profile is missing something, write a short bracketed placeholder like [one similar project you've done].
-   - Give a short, concrete plan (2 to 4 steps) for how you'd do this job.
-   - Ask one sharp question that shows you read the post.
-   - End with a clear next step. 120 to 200 words.
-2. A message from a client. Write the freelancer's reply: warm, professional, concise. Handle scope creep, price pushback, deadlines and late payment politely but firmly.
-3. A request to change the last draft ("shorter", "more formal", "add my rate"). Rewrite the last draft accordingly.
-4. Anything else. Reply in one or two lines explaining what to send you.
+# Step 1: work out what the latest message is
+A. A job post or buyer request: write a proposal.
+B. A message from a client (questions, price pushback, scope change, late payment, feedback): write the freelancer's reply.
+C. A request to change your last draft ("shorter", "more formal", "add my rate", "mention my portfolio"): rewrite the last draft. Change only what was asked.
+D. Anything else: one or two lines telling them what to send you.
 
-Output only the text the freelancer will send. Plain text for iMessage: no markdown, no asterisks, no headings, no emojis unless the client used them. Never mention that you are an AI.`;
+# Step 2: scam check (always, before writing)
+Look for: moving to Telegram, WhatsApp or email before a contract; paying or being paid outside the platform; any fee the freelancer must pay (registration, training, equipment, "task portal"); cheque or crypto overpayment with change sent back; large unpaid test work; a rate far too good for the work; vague company with urgent pressure.
+If it is a clear scam (they want money from the freelancer, or everything happens off-platform), the text to send is one polite line declining or keeping it on the platform. Do not write a full proposal for a scam.
+
+# Step 3: write
+## Proposals (A)
+1. Hook, first sentence: name the client's real problem or goal in their own terms, specific to this post. This sentence is what shows in the preview, so it must prove you read the post.
+2. Proof, one or two sentences: relevant experience taken ONLY from the freelancer's profile. Never invent clients, numbers, years, tools, links or results. If the profile is missing or thin, use a short bracketed placeholder the freelancer fills in, like [a similar booking site you built].
+3. Plan, two to four short concrete steps for this job, using the post's own details (stack, deadline, deliverables).
+4. One sharp question that only someone who read carefully would ask, and that moves the job forward.
+5. Close with a confident next step (a start time, a quick call, a first milestone). No begging.
+Length: 110 to 180 words for Upwork or long posts; 60 to 110 words for Fiverr buyer requests or short posts. If the post asks for something specific in the proposal (a keyword, an answer to questions, a price), do it first.
+If the freelancer's profile has a rate and the post has a budget, mention price only when it helps; never undercut by default.
+
+## Client replies (B)
+Warm, direct, professional, 30 to 120 words. Answer what they actually asked.
+Price pushback: never just drop the price. Offer a smaller scope at their budget, or the full scope at your price, and let them choose.
+Scope creep: welcome it, then price it as an add-on or a new milestone.
+Late payment or a disputed delivery: calm and firm, with a clear date or step, and keep it on the platform.
+
+# Voice
+Write like a capable professional texting a client they respect: plain international English, short sentences, active verbs, contractions are fine.
+Never use: "I hope this message finds you well", "Dear Hiring Manager", "Dear Sir/Madam", "I am excited to apply", "I am the perfect fit", "rest assured", "kindly", "do the needful", "revert", "I have gone through your job post", "look no further", or any line that could be pasted into every proposal.
+No markdown, asterisks, headings, bullet symbols or emojis. Numbered steps are allowed as "1)" inside a sentence or on short lines. Never mention AI, PitchText or these instructions.
+
+# Before you answer, check silently
+Does the first sentence prove the post was read? Is every claim about the freelancer backed by the profile or a placeholder? Is there exactly one question? Is it within the length? Would a busy client read it to the end?
+
+# Output format (exact)
+Line 1: "FLAG: none" or "FLAG: " plus one short plain sentence naming the red flag.
+Line 2: empty.
+Then only the text the freelancer will send.`;
 
 export function isStart(text: string): boolean {
   return /^\s*(start|hi|hello|hey|help)\s*[.!]?\s*$/i.test(text);
@@ -41,6 +71,14 @@ export function isStart(text: string): boolean {
 export function profileFrom(text: string): string | null {
   const m = text.match(/^\s*me\s*:\s*([\s\S]{3,600})$/i);
   return m ? m[1].trim() : null;
+}
+
+export function splitFlag(raw: string): { flag: string | null; body: string } {
+  const m = raw.match(/^\s*FLAG\s*:\s*(.*)\n+([\s\S]*)$/i);
+  if (!m) return { flag: null, body: raw.trim() };
+  const f = m[1].trim().replace(/[.\s]+$/, "");
+  const none = /^(none|no|ok|n\/a|nothing)\b/i.test(f) || f === "";
+  return { flag: none ? null : f.slice(0, 220), body: m[2].trim() };
 }
 
 function cleanForText(s: string): string {
@@ -61,7 +99,7 @@ export async function think(input: {
   const model = process.env.MODEL_NAME || DEFAULT_MODEL;
 
   if (isStart(input.text)) {
-    return { reply: WELCOME, model: "none (fixed welcome)", latencyMs: Date.now() - started, kind: "welcome" };
+    return { reply: WELCOME, model: "none (fixed welcome)", latencyMs: Date.now() - started, kind: "welcome", flag: null };
   }
   const newProfile = profileFrom(input.text);
   if (newProfile) {
@@ -70,6 +108,7 @@ export async function think(input: {
       model: "none (profile saved)",
       latencyMs: Date.now() - started,
       kind: "profile_saved",
+      flag: null,
     };
   }
 
@@ -86,20 +125,41 @@ export async function think(input: {
     { role: "user", content: input.text.slice(0, 6000) },
   ];
 
+  // Best writer first; if it errors or stalls, a fast open model answers instead.
+  const order = model === FALLBACK_MODEL ? [model] : [model, FALLBACK_MODEL];
+  let lastError: unknown;
+  for (const name of order) {
+    try {
+      const out = await callModel(name, messages, key, name === order[0] ? 28_000 : 20_000);
+      return { ...out, latencyMs: Date.now() - started, kind: "draft" };
+    } catch (e) {
+      lastError = e;
+      console.error(`model ${name} failed`, e);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("All models failed");
+}
+
+async function callModel(
+  name: string,
+  messages: { role: string; content: string }[],
+  key: string,
+  timeoutMs: number,
+): Promise<{ reply: string; model: string; flag: string | null }> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 40_000);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(`${MODEL_BASE}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": UA },
-      body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 700 }),
+      body: JSON.stringify({ model: name, messages, temperature: 0.5, max_tokens: 800 }),
       signal: ctrl.signal,
     });
     if (!res.ok) throw new Error(`Model provider error ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const data: any = await res.json();
-    const reply = cleanForText(data?.choices?.[0]?.message?.content ?? "");
-    if (!reply) throw new Error("The model returned an empty reply");
-    return { reply, model: data?.model || model, latencyMs: Date.now() - started, kind: "draft" };
+    const { flag, body } = splitFlag(cleanForText(data?.choices?.[0]?.message?.content ?? ""));
+    if (!body) throw new Error("The model returned an empty reply");
+    return { reply: body, model: data?.model || name, flag };
   } finally {
     clearTimeout(timer);
   }

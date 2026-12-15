@@ -1,9 +1,10 @@
-// All state lives in one PRIVATE Vercel Blob store. Nothing here is reachable without the server token.
-//   chats/<personHash>.json  -> recent history + saved profile for one person (raw text, never public)
-//   turns/<reverseTime>-<id>.json -> one redacted exchange, for the public live feed
-//   events/<eventId>         -> marks a Linq webhook event as handled (deliveries can repeat)
+// All state lives in Redis (Upstash via Vercel). Nothing here is public except what the API routes choose to show.
+//   chat:<personHash>  -> recent history + saved profile for one person (raw text, never public), kept 30 days
+//   turns              -> newest-first list of redacted exchanges for the public feed, capped at 50
+//   stat:*             -> running totals for the page
+//   ev:<eventId>       -> marks a Linq webhook event as handled (deliveries can repeat), kept 1 day
 
-import { get, head, list, put } from "@vercel/blob";
+import { cmd, pipeline } from "./kv.ts";
 import type { Msg } from "./brain.ts";
 
 export type ChatState = { profile: string | null; history: Msg[] };
@@ -14,47 +15,50 @@ export type Turn = {
   reply: string;
   model: string;
   latencyMs: number;
+  flag?: string | null;
 };
+export type Stats = { replies: number; flagged: number; avgMs: number | null; byText: number };
 
-const OPTS = { access: "private" as const, addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" };
-
-async function readJson<T>(pathname: string): Promise<T | null> {
-  const r = await get(pathname, { access: "private", useCache: false });
-  if (!r || r.statusCode !== 200) return null;
-  return JSON.parse(await new Response(r.stream).text()) as T;
-}
+const DAY = 86_400;
 
 export async function loadChat(personHash: string): Promise<ChatState> {
-  return (await readJson<ChatState>(`chats/${personHash}.json`)) ?? { profile: null, history: [] };
+  const raw = (await cmd("GET", `chat:${personHash}`)) as string | null;
+  return raw ? (JSON.parse(raw) as ChatState) : { profile: null, history: [] };
 }
 
 export async function saveChat(personHash: string, state: ChatState): Promise<void> {
   const trimmed = { profile: state.profile, history: state.history.slice(-12) };
-  await put(`chats/${personHash}.json`, JSON.stringify(trimmed), OPTS);
+  await cmd("SET", `chat:${personHash}`, JSON.stringify(trimmed), "EX", 30 * DAY);
 }
 
 export async function addTurn(turn: Turn): Promise<void> {
-  // Reverse timestamp so a plain prefix listing comes back newest first.
-  const rev = String(9_999_999_999_999 - Date.now()).padStart(13, "0");
-  const id = Math.random().toString(36).slice(2, 8);
-  await put(`turns/${rev}-${id}.json`, JSON.stringify(turn), OPTS);
+  const ms = Math.max(0, Math.round(turn.latencyMs || 0));
+  const real = turn.model !== "error" && !turn.model.startsWith("none");
+  const ops: (string | number)[][] = [
+    ["LPUSH", "turns", JSON.stringify(turn)],
+    ["LTRIM", "turns", 0, 49],
+    ["INCR", "stat:replies"],
+  ];
+  if (turn.channel === "linq") ops.push(["INCR", "stat:text"]);
+  if (turn.flag) ops.push(["INCR", "stat:flagged"]);
+  if (real && ms > 0) ops.push(["INCRBY", "stat:ms", ms], ["INCR", "stat:mscount"]);
+  await pipeline(ops);
 }
 
 export async function latestTurns(n = 5): Promise<Turn[]> {
-  const { blobs } = await list({ prefix: "turns/", limit: n });
-  const sorted = blobs.sort((a, b) => a.pathname.localeCompare(b.pathname)).slice(0, n);
-  const turns = await Promise.all(sorted.map((b) => readJson<Turn>(b.pathname)));
-  return turns.filter((t): t is Turn => t !== null);
+  const rows = ((await cmd("LRANGE", "turns", 0, n - 1)) as string[] | null) ?? [];
+  return rows.map((r) => JSON.parse(r) as Turn);
+}
+
+export async function stats(): Promise<Stats> {
+  const v = ((await cmd("MGET", "stat:replies", "stat:text", "stat:flagged", "stat:ms", "stat:mscount")) as (string | null)[]).map(
+    (x) => Number(x ?? 0),
+  );
+  const [replies, byText, flagged, ms, count] = v;
+  return { replies, byText, flagged, avgMs: count ? Math.round(ms / count) : null };
 }
 
 // Returns true the first time an event is seen, false on a repeat delivery.
 export async function claimEvent(eventId: string): Promise<boolean> {
-  const pathname = `events/${eventId.replace(/[^A-Za-z0-9_.:-]/g, "_")}`;
-  try {
-    await head(pathname);
-    return false;
-  } catch {
-    await put(pathname, "1", { ...OPTS, contentType: "text/plain", allowOverwrite: false }).catch(() => {});
-    return true;
-  }
+  return (await cmd("SET", `ev:${eventId}`, "1", "NX", "EX", DAY)) === "OK";
 }

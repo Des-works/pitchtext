@@ -70,3 +70,33 @@ test("START and Me: are recognised", () => {
   assert.equal(profileFrom("Me: Django dev, 5 years, $35/hr"), "Django dev, 5 years, $35/hr");
   assert.equal(profileFrom("Here is a job"), null);
 });
+
+test("splitFlag separates the scam check from the draft", async () => {
+  const { splitFlag } = await import("../lib/brain.ts");
+  assert.deepEqual(splitFlag("FLAG: none\n\nHi Sam, here is my plan."), { flag: null, body: "Hi Sam, here is my plan." });
+  assert.deepEqual(splitFlag("FLAG: Asks for a $25 registration fee before work starts.\n\nThanks, but I only work through Upwork."), {
+    flag: "Asks for a $25 registration fee before work starts",
+    body: "Thanks, but I only work through Upwork.",
+  });
+  assert.deepEqual(splitFlag("Just a reply with no flag line"), { flag: null, body: "Just a reply with no flag line" });
+});
+
+test("rate limits allow 2 texts a minute per number, then refuse", async () => {
+  const { checkPerson } = await import("../lib/limits.ts");
+  assert.equal(await checkPerson("abc"), "ok");
+  assert.equal(await checkPerson("abc"), "ok");
+  assert.equal(await checkPerson("abc"), "minute");
+  assert.equal(await checkPerson("someone-else"), "ok");
+});
+
+test("store keeps a newest-first feed and running stats", async () => {
+  const { addTurn, latestTurns, stats, claimEvent } = await import("../lib/store.ts");
+  const base = { channel: "web" as const, user: "u", reply: "r", model: "m" };
+  await addTurn({ ...base, at: "2026-12-15T00:00:00Z", latencyMs: 1000 });
+  await addTurn({ ...base, at: "2026-12-15T00:01:00Z", latencyMs: 3000, channel: "linq", flag: "fee" });
+  const t = await latestTurns(5);
+  assert.equal(t[0].at, "2026-12-15T00:01:00Z");
+  assert.deepEqual(await stats(), { replies: 2, byText: 1, flagged: 1, avgMs: 2000 });
+  assert.equal(await claimEvent("e1"), true);
+  assert.equal(await claimEvent("e1"), false);
+});

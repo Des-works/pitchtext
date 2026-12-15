@@ -15,8 +15,9 @@ export async function GET() {
         reply: t.reply,
         model: t.model,
         latency_ms: t.latencyMs,
+        flag: t.flag ?? null,
       })),
-    });
+    }, 200, 5);
   } catch (e) {
     console.error("turns failed", e);
     return json({ turns: [], error: "unavailable" }, 200);

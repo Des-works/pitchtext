@@ -16,9 +16,11 @@ You can also try it without a phone in the chat window on the project page.
 
 A text to the Linq number arrives at `POST /api/linq/webhook`. The app checks Linq's signature, answers Linq straight away, and then does the work in the background: it loads that person's recent messages and saved profile, asks the model for a draft, and sends the draft back to the same chat through the Linq API.
 
-The draft is written by an open model through any OpenAI-compatible provider. By default that is Llama 3.3 70B through OpenRouter (`meta-llama/llama-3.3-70b-instruct`), set with `MODEL_API_BASE`, `MODEL_API_KEY` and `MODEL_NAME`. Every reply records which model answered and how long it took, and the page shows both under each message.
+The draft is written through any OpenAI-compatible provider. By default that is Claude Haiku 5.5 through OpenRouter (`anthropic/claude-haiku-5.5`), with Llama 3.3 70B as an automatic backup if the first model errors or stalls. Set it with `MODEL_API_BASE`, `MODEL_API_KEY` and `MODEL_NAME`. Before writing, every message gets a scam check (Telegram moves, upfront fees, off-platform payment, overpayment tricks) and any red flag is sent first. Every reply records which model answered and how long it took, and the page shows both under each message.
 
-State is kept in a private Vercel Blob store: recent history and the saved profile per person, one record per exchange for the live feed, and a marker per webhook event so repeated deliveries are handled once.
+State is kept in Redis (Upstash through Vercel): recent history and the saved profile per person, the last 50 redacted exchanges for the live feed, running totals, and a marker per webhook event so repeated deliveries are handled once.
+
+Spending is capped: 2 texts a minute and 40 a day per phone number, 3 a minute and 30 a day per browser, and 1,500 model calls a day overall. All of these can be changed with the `LIMIT_*` variables.
 
 ## Privacy
 
@@ -45,7 +47,7 @@ npm run dev
 npm test
 ```
 
-To deploy, put it on Vercel, link a private Blob store, set the environment variables from `.env.example`, then register the webhook once:
+To deploy, put it on Vercel, link an Upstash Redis database, set the environment variables from `.env.example`, then register the webhook once:
 
 ```
 APP_URL=https://your-app.vercel.app LINQ_API_KEY=... LINQ_NUMBER=+1... npm run register-webhook

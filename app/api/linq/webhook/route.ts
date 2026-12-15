@@ -1,5 +1,7 @@
 import { waitUntil } from "@vercel/functions";
-import { profileFrom, think, type BrainResult } from "../../../../lib/brain.ts";
+import { isStart, profileFrom, think, type BrainResult } from "../../../../lib/brain.ts";
+import { checkBudget, checkPerson, limitMessage } from "../../../../lib/limits.ts";
+import { cmd } from "../../../../lib/kv.ts";
 import { hashPerson } from "../../../../lib/hash.ts";
 import { parseInbound, sendToChat, verifyWebhook, type Inbound } from "../../../../lib/linq.ts";
 import { redact } from "../../../../lib/redact.ts";
@@ -32,6 +34,17 @@ async function handle(m: Inbound): Promise<void> {
   const person = hashPerson(m.sender, process.env.PERSON_HASH_SECRET || "");
   reportSender(person).catch((e) => console.error("report failed", e));
 
+  // Spending guards: 2 texts a minute and a daily cap per number, plus a daily cap on model calls overall.
+  const usesModel = !isStart(m.text) && !profileFrom(m.text);
+  let verdict = await checkPerson(person).catch(() => "ok" as const);
+  if (verdict === "ok" && usesModel) verdict = await checkBudget().catch(() => "ok" as const);
+  if (verdict !== "ok") {
+    // Tell them once per window, then stay quiet so a flood doesn't become a flood of replies.
+    const first = (await cmd("SET", `rl:told:${verdict}:${person}`, "1", "NX", "EX", verdict === "minute" ? 60 : 3600)) === "OK";
+    if (first) await sendToChat(m.chatId, limitMessage(verdict));
+    return;
+  }
+
   const state = await loadChat(person);
   const profile = profileFrom(m.text) ?? state.profile;
 
@@ -45,10 +58,13 @@ async function handle(m: Inbound): Promise<void> {
       model: "error",
       latencyMs: 0,
       kind: "draft",
+      flag: null,
     };
   }
 
-  await sendToChat(m.chatId, result.reply);
+  // A red flag goes first, on its own line, so it is read before the draft.
+  const outgoing = result.flag ? `Heads up: ${result.flag}.\n\n${result.reply}` : result.reply;
+  await sendToChat(m.chatId, outgoing);
 
   state.profile = profile;
   if (result.kind === "draft" && result.model !== "error") {
@@ -62,5 +78,6 @@ async function handle(m: Inbound): Promise<void> {
     reply: redact(result.reply),
     model: result.model,
     latencyMs: result.latencyMs,
+    flag: result.flag,
   });
 }
