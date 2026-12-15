@@ -31,10 +31,9 @@ export default async function Home() {
         <div className="wrap topbar">
           <span className="wordmark">PitchText</span>
           {number ? (
-            <span className="line-open">
-              <span className="pulse" aria-hidden="true" />
-              Line open on {pretty(number)}
-            </span>
+            <a className="nav-num" href={smsLink(number)}>
+              {pretty(number)}
+            </a>
           ) : null}
         </div>
 
@@ -50,15 +49,28 @@ export default async function Home() {
             </p>
 
             {number ? (
-              <div className="cta">
-                <a className="start" href={smsLink(number)}>
-                  Text START
-                </a>
+              <>
+                <div className="cta">
+                  <a className="btn-primary" href={smsLink(number)}>
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                      <path
+                        d="M12 3.5c-5 0-9 3.3-9 7.4 0 2.3 1.3 4.4 3.3 5.8-.2 1.3-.8 2.5-1.8 3.4 1.9-.1 3.6-.8 4.9-1.9.8.2 1.7.3 2.6.3 5 0 9-3.3 9-7.5S17 3.5 12 3.5Z"
+                        fill="currentColor"
+                      />
+                    </svg>
+                    Start in Messages
+                  </a>
+                  <a className="btn-link" href="#try">
+                    Try it in your browser
+                  </a>
+                </div>
                 <div className="qr">
                   <span className="qr-code" dangerouslySetInnerHTML={{ __html: qr }} aria-hidden="true" />
-                  <span className="qr-note">On a laptop? Scan with your phone camera and send START.</span>
+                  <span className="qr-note">
+                    On a laptop? Scan with your phone&apos;s camera to open Messages with START ready to send.
+                  </span>
                 </div>
-              </div>
+              </>
             ) : (
               <p className="start-off">The number goes live shortly. Try it below.</p>
             )}
@@ -81,7 +93,7 @@ export default async function Home() {
           <LiveLine />
         </section>
 
-        <section className="wrap try" aria-labelledby="try-title">
+        <section className="wrap try" id="try" aria-labelledby="try-title">
           <div className="sec-head">
             <h2 id="try-title">Try it on a real job</h2>
             <p>Same writer as the phone number. Paste a post, tap a sample, then make it shorter or more formal.</p>
