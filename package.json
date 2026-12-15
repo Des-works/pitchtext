@@ -1,0 +1,25 @@
+{
+  "name": "pitchtext",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Text a job post or a client message to one number and get a ready-to-send proposal or reply back in iMessage.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "register-webhook": "node scripts/register-webhook.mjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^2.2.0",
+    "next": "^15.3.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "typescript": "^5.8.3"
+  }
+}

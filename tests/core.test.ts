@@ -1,0 +1,72 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { redact } from "../lib/redact.ts";
+import { hashPerson } from "../lib/hash.ts";
+import { parseInbound, verifyWebhook } from "../lib/linq.ts";
+import { isStart, profileFrom } from "../lib/brain.ts";
+
+test("redact strips emails, phones, links, handles and names", () => {
+  const out = redact("Hi I'm Tunde Bello, email tunde@mail.com or +234 803 123 4567, see https://x.io @tunde. Regards, Ada");
+  assert.ok(!out.includes("tunde@mail.com"));
+  assert.ok(!out.includes("803"));
+  assert.ok(!out.includes("https://x.io"));
+  assert.ok(!out.includes("@tunde"));
+  assert.ok(!out.includes("Tunde Bello"));
+  assert.ok(!out.includes("Ada"));
+});
+
+test("redact keeps ordinary job text and caps length", () => {
+  assert.equal(redact("Need a Django dev for 2 weeks, budget $300"), "Need a Django dev for 2 weeks, budget $300");
+  assert.ok(redact("a".repeat(500)).length <= 280);
+});
+
+test("hashPerson is stable, case-insensitive and not the raw handle", () => {
+  const a = hashPerson("+2348031234567", "s3cret");
+  assert.equal(a, hashPerson(" +2348031234567 ", "s3cret"));
+  assert.match(a, /^[0-9a-f]{64}$/);
+  assert.notEqual(a, hashPerson("+2348031234567", "other"));
+});
+
+test("verifyWebhook accepts a correct v1 signature and rejects tampering and old timestamps", () => {
+  const keyBytes = Buffer.from("test-signing-key-bytes");
+  const secret = "whsec_" + keyBytes.toString("base64");
+  const body = JSON.stringify({ event_type: "message.received" });
+  const now = 1_800_000_000;
+  const sig = createHmac("sha256", keyBytes).update(`evt_1.${now}.${body}`).digest("base64");
+  const h = (ts: number, s: string) =>
+    new Headers({ "webhook-id": "evt_1", "webhook-timestamp": String(ts), "webhook-signature": `v1,${s}` });
+
+  assert.equal(verifyWebhook(body, h(now, sig), secret, now), true);
+  assert.equal(verifyWebhook(body + " ", h(now, sig), secret, now), false);
+  assert.equal(verifyWebhook(body, h(now - 600, sig), secret, now), false);
+  assert.equal(verifyWebhook(body, h(now, sig), "", now), false);
+});
+
+test("parseInbound reads the 2026-02-03 payload and ignores outbound", () => {
+  const inbound = {
+    event_type: "message.received",
+    event_id: "evt_9",
+    data: { chat: { id: "chat_1" }, direction: "inbound", sender_handle: "+15551234567", parts: [{ type: "text", value: "START" }] },
+  };
+  assert.deepEqual(parseInbound(inbound), { eventId: "evt_9", chatId: "chat_1", sender: "+15551234567", text: "START" });
+  assert.equal(parseInbound({ ...inbound, data: { ...inbound.data, direction: "outbound" } }), null);
+  assert.equal(parseInbound({ ...inbound, event_type: "message.sent" }), null);
+});
+
+test("parseInbound reads the older 2025-01-01 payload", () => {
+  const old = {
+    event_type: "message.received",
+    event_id: "evt_2",
+    data: { chat_id: "chat_2", from: "+15550000000", is_from_me: false, message: { parts: [{ type: "text", value: "hello" }] } },
+  };
+  assert.deepEqual(parseInbound(old), { eventId: "evt_2", chatId: "chat_2", sender: "+15550000000", text: "hello" });
+});
+
+test("START and Me: are recognised", () => {
+  assert.equal(isStart("START"), true);
+  assert.equal(isStart(" start! "), true);
+  assert.equal(isStart("start building my site"), false);
+  assert.equal(profileFrom("Me: Django dev, 5 years, $35/hr"), "Django dev, 5 years, $35/hr");
+  assert.equal(profileFrom("Here is a job"), null);
+});

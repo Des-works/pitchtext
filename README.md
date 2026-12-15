@@ -1,0 +1,58 @@
+# PitchText
+
+PitchText is a phone number that writes freelance proposals. You text it a job post from Upwork, Fiverr or anywhere else, and a proposal you can paste straight into the platform comes back in iMessage. Text it a message from a client and you get your reply instead. If the draft isn't right, reply "shorter", "more formal" or "add my rate $40/hr" and it rewrites it.
+
+It was built for Merry Shipmas 2026 on the Linq challenge (an AI agent with a real phone number).
+
+## How to use it
+
+1. Text START to the number on the project page.
+2. Send one message that starts with "Me:", for example "Me: Django and Next.js developer, 5 years, $35/hr". PitchText saves it and uses it in every proposal, so the drafts sound like you and never invent experience you don't have.
+3. Paste a job post or a client message. Reply with what to change if you want another version.
+
+You can also try it without a phone in the chat window on the project page.
+
+## How it works
+
+A text to the Linq number arrives at `POST /api/linq/webhook`. The app checks Linq's signature, answers Linq straight away, and then does the work in the background: it loads that person's recent messages and saved profile, asks the model for a draft, and sends the draft back to the same chat through the Linq API.
+
+The draft is written by an open model through any OpenAI-compatible provider. By default that is Llama 3.3 70B through OpenRouter (`meta-llama/llama-3.3-70b-instruct`), set with `MODEL_API_BASE`, `MODEL_API_KEY` and `MODEL_NAME`. Every reply records which model answered and how long it took, and the page shows both under each message.
+
+State is kept in a private Vercel Blob store: recent history and the saved profile per person, one record per exchange for the live feed, and a marker per webhook event so repeated deliveries are handled once.
+
+## Privacy
+
+Phone numbers never leave the server and are never stored. Each sender is identified by an HMAC-SHA256 hash of their handle, keyed with `PERSON_HASH_SECRET`. Anything shown publicly has emails, phone numbers, links, @handles and names removed first.
+
+## Public endpoints
+
+| Endpoint | What it does |
+|---|---|
+| `GET /` | Project page with the START button, the browser tester and the live feed |
+| `GET /api/health` | Returns 200 with basic status |
+| `GET /api/turns` | The last five exchanges, redacted |
+| `POST /api/brain` | The same writer as the phone number. Send `{"message": "..."}`, optionally with `history`; returns the reply, model and latency |
+| `POST /api/linq/webhook` | Linq inbound messages (signed) |
+
+## Running it
+
+You need Node 20 or newer.
+
+```
+npm install
+cp .env.example .env.local   # fill in the values
+npm run dev
+npm test
+```
+
+To deploy, put it on Vercel, link a private Blob store, set the environment variables from `.env.example`, then register the webhook once:
+
+```
+APP_URL=https://your-app.vercel.app LINQ_API_KEY=... LINQ_NUMBER=+1... npm run register-webhook
+```
+
+The script prints the webhook signing secret. Save it as `LINQ_WEBHOOK_SECRET` and redeploy.
+
+## Licence
+
+MIT.
