@@ -6,7 +6,7 @@ import { overLimit } from "./kv.ts";
 const n = (v: string | undefined, d: number) => (v && Number(v) > 0 ? Number(v) : d);
 
 export const LIMITS = {
-  perNumberPerMinute: n(process.env.LIMIT_TEXT_PER_MIN, 2),
+  perNumberPerMinute: n(process.env.LIMIT_TEXT_PER_MIN, 5),
   perNumberPerDay: n(process.env.LIMIT_TEXT_PER_DAY, 40),
   perIpPerMinute: n(process.env.LIMIT_WEB_PER_MIN, 3),
   perIpPerDay: n(process.env.LIMIT_WEB_PER_DAY, 30),

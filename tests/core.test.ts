@@ -81,10 +81,9 @@ test("splitFlag separates the scam check from the draft", async () => {
   assert.deepEqual(splitFlag("Just a reply with no flag line"), { flag: null, body: "Just a reply with no flag line" });
 });
 
-test("rate limits allow 2 texts a minute per number, then refuse", async () => {
+test("rate limits allow 5 texts a minute per number, then refuse", async () => {
   const { checkPerson } = await import("../lib/limits.ts");
-  assert.equal(await checkPerson("abc"), "ok");
-  assert.equal(await checkPerson("abc"), "ok");
+  for (let i = 0; i < 5; i++) assert.equal(await checkPerson("abc"), "ok");
   assert.equal(await checkPerson("abc"), "minute");
   assert.equal(await checkPerson("someone-else"), "ok");
 });

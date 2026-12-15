@@ -40,7 +40,7 @@ async function handle(m: Inbound): Promise<void> {
   const releasing = Boolean(state.pending) && (Boolean(newProfile) || isSkip(m.text));
   const usesModel = releasing || (!isStart(m.text) && !newProfile);
 
-  // Spending guards: 2 texts a minute and a daily cap per number, plus a daily cap on model calls overall.
+  // Spending guards: 5 texts a minute and a daily cap per number, plus a daily cap on model calls overall.
   let verdict = await checkPerson(person).catch(() => "ok" as const);
   if (verdict === "ok" && usesModel) verdict = await checkBudget().catch(() => "ok" as const);
   if (verdict !== "ok") {

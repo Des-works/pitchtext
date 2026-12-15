@@ -20,7 +20,7 @@ The draft is written through any OpenAI-compatible provider. The live app runs o
 
 State is kept in Redis (Upstash through Vercel): recent history and the saved profile per person, the last 50 redacted exchanges for the live feed, running totals, and a marker per webhook event so repeated deliveries are handled once.
 
-Spending is capped: 2 texts a minute and 40 a day per phone number, 3 a minute and 30 a day per browser, and 1,500 model calls a day overall. All of these can be changed with the `LIMIT_*` variables.
+Spending is capped: 5 texts a minute and 40 a day per phone number, 3 a minute and 30 a day per browser, and 1,500 model calls a day overall. All of these can be changed with the `LIMIT_*` variables.
 
 ## Privacy
 
