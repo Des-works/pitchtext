@@ -5,8 +5,8 @@ const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const URL = /\b(?:https?:\/\/|www\.)\S+/gi;
 const PHONE = /\+?\d[\d\s().-]{6,}\d/g;
 const HANDLE = /(^|[\s(])@[A-Za-z0-9_.]{2,}/g;
-const NAME_INTRO = /\b([Mm]y name is|I am|I'm|[Tt]his is|[Hh]i,? I'm)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?/g;
-const SIGN_OFF = /\b(Regards|Thanks|Thank you|Best|Cheers|Sincerely|Warm regards),?(\s*\n\s*|\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?/g;
+const NAME_INTRO = /\b([Mm]y name is|I am|I'm|[Tt]his is|[Hh]i,? I'm)\s+[A-Z][a-z]+\b(?:\s+[A-Z][a-z]+\b)?/g;
+const SIGN_OFF = /\b(Regards|Thanks|Thank you|Best|Cheers|Sincerely|Warm regards),?(\s*\n\s*|\s+)[A-Z][a-z]+\b(?:\s+[A-Z][a-z]+\b)?/g;
 
 export function redact(text: string, maxLen = 280): string {
   const clean = text

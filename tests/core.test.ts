@@ -109,3 +109,8 @@ test("modelChain puts the primary first and adds backups from MODEL_FALLBACKS", 
   delete process.env.MODEL_NAME;
   delete process.env.MODEL_FALLBACKS;
 });
+
+test("redact keeps product names that only start like a name", () => {
+  assert.equal(redact("Hi, I'm PitchText. I write proposals."), "Hi, I'm PitchText. I write proposals.");
+  assert.ok(!redact("Hi, I'm Tunde, here is my bid").includes("Tunde"));
+});
