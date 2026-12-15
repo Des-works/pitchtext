@@ -1,5 +1,5 @@
 import { waitUntil } from "@vercel/functions";
-import { isStart, profileFrom, think, type BrainResult } from "../../../../lib/brain.ts";
+import { ASK_PROFILE, isSkip, isStart, profileFrom, think, type BrainResult } from "../../../../lib/brain.ts";
 import { checkBudget, checkPerson, limitMessage } from "../../../../lib/limits.ts";
 import { cmd } from "../../../../lib/kv.ts";
 import { hashPerson } from "../../../../lib/hash.ts";
@@ -34,8 +34,13 @@ async function handle(m: Inbound): Promise<void> {
   const person = hashPerson(m.sender, process.env.PERSON_HASH_SECRET || "");
   reportSender(person).catch((e) => console.error("report failed", e));
 
+  const state = await loadChat(person);
+  const newProfile = profileFrom(m.text);
+  // A "Me:" line or SKIP that answers our question releases the job post we were holding.
+  const releasing = Boolean(state.pending) && (Boolean(newProfile) || isSkip(m.text));
+  const usesModel = releasing || (!isStart(m.text) && !newProfile);
+
   // Spending guards: 2 texts a minute and a daily cap per number, plus a daily cap on model calls overall.
-  const usesModel = !isStart(m.text) && !profileFrom(m.text);
   let verdict = await checkPerson(person).catch(() => "ok" as const);
   if (verdict === "ok" && usesModel) verdict = await checkBudget().catch(() => "ok" as const);
   if (verdict !== "ok") {
@@ -45,12 +50,22 @@ async function handle(m: Inbound): Promise<void> {
     return;
   }
 
-  const state = await loadChat(person);
-  const profile = profileFrom(m.text) ?? state.profile;
+  // First real request and we know nothing about them: ask for one line first, hold the post.
+  if (usesModel && !releasing && !state.profile && !state.askedProfile) {
+    state.askedProfile = true;
+    state.pending = m.text;
+    await sendToChat(m.chatId, ASK_PROFILE);
+    await saveChat(person, state);
+    return;
+  }
+
+  const profile = newProfile ?? state.profile;
+  const text = releasing ? (state.pending as string) : m.text;
+  if (releasing) state.pending = null;
 
   let result: BrainResult;
   try {
-    result = await think({ text: m.text, history: state.history, profile });
+    result = await think({ text, history: state.history, profile });
   } catch (e) {
     console.error("brain failed", e);
     result = {
@@ -68,13 +83,13 @@ async function handle(m: Inbound): Promise<void> {
 
   state.profile = profile;
   if (result.kind === "draft" && result.model !== "error") {
-    state.history.push({ role: "user", content: m.text }, { role: "assistant", content: result.reply });
+    state.history.push({ role: "user", content: text }, { role: "assistant", content: result.reply });
   }
   await saveChat(person, state);
   await addTurn({
     at: new Date().toISOString(),
     channel: "linq",
-    user: redact(m.text),
+    user: redact(text),
     reply: redact(result.reply),
     model: result.model,
     latencyMs: result.latencyMs,

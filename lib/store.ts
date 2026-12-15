@@ -7,7 +7,8 @@
 import { cmd, pipeline } from "./kv.ts";
 import type { Msg } from "./brain.ts";
 
-export type ChatState = { profile: string | null; history: Msg[] };
+// pending: a job post held while we ask for the profile; askedProfile: we only ask once.
+export type ChatState = { profile: string | null; history: Msg[]; pending?: string | null; askedProfile?: boolean };
 export type Turn = {
   at: string;
   channel: "linq" | "web";
@@ -27,7 +28,12 @@ export async function loadChat(personHash: string): Promise<ChatState> {
 }
 
 export async function saveChat(personHash: string, state: ChatState): Promise<void> {
-  const trimmed = { profile: state.profile, history: state.history.slice(-12) };
+  const trimmed = {
+    profile: state.profile,
+    history: state.history.slice(-12),
+    pending: state.pending ?? null,
+    askedProfile: state.askedProfile ?? false,
+  };
   await cmd("SET", `chat:${personHash}`, JSON.stringify(trimmed), "EX", 30 * DAY);
 }
 

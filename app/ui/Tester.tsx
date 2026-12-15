@@ -32,10 +32,20 @@ export default function Tester() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [askFor, setAskFor] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState(false);
 
-  async function write(message: string, keepHistory: boolean) {
+  async function write(message: string, keepHistory: boolean, skipAsk = false) {
     const m = message.trim();
     if (!m || busy) return;
+    // Ask for one line about the freelancer before the first draft, so it comes back without blanks.
+    if (!keepHistory && !profile.trim() && !skipped && !skipAsk) {
+      setAskFor(m);
+      setResult(null);
+      setError("");
+      return;
+    }
+    setAskFor(null);
     setBusy(true);
     setError("");
     setCopied(false);
@@ -119,7 +129,40 @@ export default function Tester() {
 
       <div className="t-out" aria-live="polite">
         {error ? <p className="t-error">{error}</p> : null}
-        {!result && !busy && !error ? (
+        {askFor && !busy ? (
+          <div className="t-ask">
+            <p className="t-ask-title">Before it writes: one line about you</p>
+            <p className="t-ask-note">Your skills, years and rate, so the proposal comes back with no blanks to fill in.</p>
+            <label htmlFor="me-ask" className="sr-only">
+              About you
+            </label>
+            <input
+              id="me-ask"
+              autoFocus
+              value={profile}
+              onChange={(e) => setProfile(e.target.value)}
+              placeholder="Next.js and Django developer, 5 years, $35/hr"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && profile.trim()) write(askFor, false, true);
+              }}
+            />
+            <div className="t-actions">
+              <button type="button" className="t-go" disabled={!profile.trim()} onClick={() => write(askFor, false, true)}>
+                Write it
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSkipped(true);
+                  write(askFor, false, true);
+                }}
+              >
+                Skip, use placeholders
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {!result && !busy && !error && !askFor ? (
           <p className="t-wait">Your proposal or reply appears here, exactly as it would arrive by text.</p>
         ) : null}
         {busy ? (

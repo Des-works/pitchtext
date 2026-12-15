@@ -114,3 +114,11 @@ test("redact keeps product names that only start like a name", () => {
   assert.equal(redact("Hi, I'm PitchText. I write proposals."), "Hi, I'm PitchText. I write proposals.");
   assert.ok(!redact("Hi, I'm Tunde, here is my bid").includes("Tunde"));
 });
+
+test("SKIP is recognised and the profile question explains Me:", async () => {
+  const { isSkip, ASK_PROFILE } = await import("../lib/brain.ts");
+  assert.equal(isSkip("skip"), true);
+  assert.equal(isSkip(" SKIP. "), true);
+  assert.equal(isSkip("skip the intro please"), false);
+  assert.ok(ASK_PROFILE.includes("Me:") && ASK_PROFILE.includes("SKIP"));
+});

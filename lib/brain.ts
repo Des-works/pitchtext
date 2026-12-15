@@ -76,6 +76,18 @@ Line 1: "FLAG: none" or "FLAG: " plus one short plain sentence naming the red fl
 Line 2: empty.
 Then only the text the freelancer will send.`;
 
+// Asked once, before the first draft, when we know nothing about the freelancer yet.
+export const ASK_PROFILE = [
+  "Before I write it: tell me about you in one line, so there are no blanks to fill in.",
+  "",
+  "Start with Me:, for example \"Me: Next.js developer, 5 years, $30/hr\".",
+  "Or reply SKIP and I'll write it with [placeholders].",
+].join("\n");
+
+export function isSkip(text: string): boolean {
+  return /^\s*skip\s*[.!]?\s*$/i.test(text);
+}
+
 export function isStart(text: string): boolean {
   return /^\s*(start|hi|hello|hey|help)\s*[.!]?\s*$/i.test(text);
 }
