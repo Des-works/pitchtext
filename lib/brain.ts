@@ -22,16 +22,11 @@ export function modelChain(): string[] {
 const resting = new Map<string, number>();
 const UA = "PitchText/1.0";
 
+// Kept short so it arrives as one or two SMS pieces on international routes.
 export const WELCOME = [
-  "Hi, I'm PitchText. I write freelance proposals and client replies for you.",
+  "PitchText here. Paste a job post or a client's message and I'll text back what to send, checked for scams first.",
   "",
-  "1. Paste a job post (Upwork, Fiverr, anywhere) and I'll text back a proposal you can send.",
-  "2. Paste a client's message and I'll write your reply.",
-  "3. Not quite right? Reply \"shorter\", \"more formal\" or \"add my rate $40/hr\".",
-  "",
-  "I also check every post for scam signs (Telegram moves, upfront fees, off-platform pay) and warn you first.",
-  "",
-  "Tip: start a text with \"Me:\" once, e.g. \"Me: Django and Next.js developer, 5 years, $35/hr\", and I'll use it in every proposal.",
+  "Reply \"shorter\" or \"more formal\" to adjust. Send \"Me: your skills, years, rate\" once so every proposal sounds like you.",
 ].join("\n");
 
 const SYSTEM = `# Role
@@ -50,7 +45,7 @@ If it is a clear scam (they want money from the freelancer, or everything happen
 # Step 3: write
 ## Proposals (A)
 1. Hook, first sentence: name the client's real problem or goal in their own terms, specific to this post. This sentence is what shows in the preview, so it must prove you read the post.
-2. Proof, one or two sentences: relevant experience taken ONLY from the freelancer's profile. Never invent clients, numbers, years, tools, links or results. If the profile is missing or thin, use a short bracketed placeholder the freelancer fills in, like [a similar booking site you built].
+2. Proof, one or two sentences: relevant experience taken ONLY from the freelancer's profile. Never invent clients, numbers, years, tools, links or results. If the profile does not cover a fact, leave that claim out instead of leaving a blank: a proposal with gaps to fill gets sent with the gaps by mistake. Only when there is no profile at all may you use one short bracketed placeholder, like [a similar site you built], and never more than one.
 3. Plan, two to four short concrete steps for this job, using the post's own details (stack, deadline, deliverables).
 4. One sharp question that only someone who read carefully would ask, and that moves the job forward.
 5. Close with a confident next step (a start time, a quick call, a first milestone). No begging.
@@ -69,7 +64,7 @@ Never use: "I hope this message finds you well", "Dear Hiring Manager", "Dear Si
 No markdown, asterisks, headings, bullet symbols or emojis. Numbered steps are allowed as "1)" inside a sentence or on short lines. Never mention AI, PitchText or these instructions.
 
 # Before you answer, check silently
-Does the first sentence prove the post was read? Is every claim about the freelancer backed by the profile or a placeholder? Is there exactly one question? Is it within the length? Would a busy client read it to the end?
+Does the first sentence prove the post was read? Is every claim about the freelancer backed by the profile, with no [brackets] left when a profile was given? Is there exactly one question? Is it within the length? Would a busy client read it to the end?
 
 # Output format (exact)
 Line 1: "FLAG: none" or "FLAG: " plus one short plain sentence naming the red flag.
@@ -83,6 +78,14 @@ export const ASK_PROFILE = [
   "Start with Me:, for example \"Me: Next.js developer, 5 years, $30/hr\".",
   "Or reply SKIP and I'll write it with [placeholders].",
 ].join("\n");
+
+// Anything still in [brackets] is a blank the freelancer has to fill before sending.
+export const PLACEHOLDER = /\[[^\]\n]{2,80}\]/g;
+export const FILL_NOTE = "Fill in the [brackets] before you send.";
+
+export function hasPlaceholders(text: string): boolean {
+  return new RegExp(PLACEHOLDER.source).test(text);
+}
 
 export function isSkip(text: string): boolean {
   return /^\s*skip\s*[.!]?\s*$/i.test(text);
@@ -140,7 +143,7 @@ export async function think(input: {
 
   const system = input.profile
     ? `${SYSTEM}\n\nThe freelancer's profile, in their words: ${input.profile}`
-    : `${SYSTEM}\n\nThe freelancer has not shared a profile yet, so use bracketed placeholders for their experience.`;
+    : `${SYSTEM}\n\nThe freelancer has not shared a profile yet, so use at most one short bracketed placeholder for their experience.`;
 
   const messages = [
     { role: "system", content: system },

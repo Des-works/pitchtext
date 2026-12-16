@@ -121,3 +121,10 @@ test("SKIP is recognised and the profile question explains Me:", async () => {
   assert.equal(isSkip("skip the intro please"), false);
   assert.ok(ASK_PROFILE.includes("Me:") && ASK_PROFILE.includes("SKIP"));
 });
+
+test("placeholders are detected so they can be flagged before sending", async () => {
+  const { hasPlaceholders, WELCOME } = await import("../lib/brain.ts");
+  assert.equal(hasPlaceholders("I built [a similar booking site] last year."), true);
+  assert.equal(hasPlaceholders("I built three booking sites last year."), false);
+  assert.ok(WELCOME.length < 320, "welcome should fit in two SMS pieces");
+});

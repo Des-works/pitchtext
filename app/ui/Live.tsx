@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Blanks from "./Blanks";
 
 type Turn = {
   at: string;
@@ -92,7 +93,9 @@ export function LiveLine() {
             <p className="card-in">{t.user}</p>
             {t.flag ? <p className="card-flag">Flagged: {t.flag}</p> : null}
             <p className="card-out">
-              <span>{t.reply}</span>
+              <span>
+                <Blanks text={t.reply} />
+              </span>
             </p>
             <p className="card-meta">
               {t.model}, {(t.latency_ms / 1000).toFixed(1)}s

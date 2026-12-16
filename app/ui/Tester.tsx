@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Blanks, { hasBlanks } from "./Blanks";
 
 type Hist = { role: "user" | "assistant"; content: string };
 type Result = { reply: string; model: string; latency_ms: number; flag: string | null; kind: string };
@@ -181,7 +182,12 @@ export default function Tester() {
             ) : (
               <p className="t-clear">Scam check: nothing worrying in this one.</p>
             )}
-            <p className="t-reply">{result.reply}</p>
+            <p className="t-reply">
+              <Blanks text={result.reply} />
+            </p>
+            {hasBlanks(result.reply) ? (
+              <p className="t-fill">Fill in the highlighted [brackets] before you send. Add &ldquo;About you&rdquo; and they go away.</p>
+            ) : null}
             <p className="t-meta">
               Written by {result.model} in {(result.latency_ms / 1000).toFixed(1)}s
             </p>

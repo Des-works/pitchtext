@@ -196,6 +196,8 @@ h2 { font: 700 clamp(28px, 3.4vw, 42px)/1.08 var(--head); letter-spacing: -0.025
 .t-actions button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 9px 15px; font: 600 14px/1 var(--body); color: var(--ink); cursor: pointer; }
 .t-actions button:hover { border-color: var(--ink); }
 .t-error { color: #9a2318; }
+.blank { background: #ffe58a; color: #3d2b00; border-radius: 4px; padding: 0 3px; box-shadow: inset 0 -2px 0 #e2b100; }
+.t-fill { font-size: 13px; color: #7a5200; }
 .t-ask { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .t-ask-title { font: 600 17px/1.3 var(--head); color: var(--ink); }
 .t-ask-note { font-size: 14px; color: var(--ink-soft); }

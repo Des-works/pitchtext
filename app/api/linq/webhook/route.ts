@@ -1,5 +1,5 @@
 import { waitUntil } from "@vercel/functions";
-import { ASK_PROFILE, isSkip, isStart, profileFrom, think, type BrainResult } from "../../../../lib/brain.ts";
+import { ASK_PROFILE, FILL_NOTE, hasPlaceholders, isSkip, isStart, profileFrom, think, type BrainResult } from "../../../../lib/brain.ts";
 import { checkBudget, checkPerson, limitMessage } from "../../../../lib/limits.ts";
 import { cmd } from "../../../../lib/kv.ts";
 import { hashPerson } from "../../../../lib/hash.ts";
@@ -78,7 +78,8 @@ async function handle(m: Inbound): Promise<void> {
   }
 
   // A red flag goes first, on its own line, so it is read before the draft.
-  const outgoing = result.flag ? `Heads up: ${result.flag}.\n\n${result.reply}` : result.reply;
+  let outgoing = result.flag ? `Heads up: ${result.flag}.\n\n${result.reply}` : result.reply;
+  if (result.kind === "draft" && hasPlaceholders(result.reply)) outgoing += `\n\n(${FILL_NOTE})`;
   await sendToChat(m.chatId, outgoing);
 
   state.profile = profile;
