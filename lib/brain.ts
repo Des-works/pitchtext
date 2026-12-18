@@ -159,11 +159,11 @@ export async function think(input: {
   for (const [i, name] of order.entries()) {
     if (Date.now() - started > 45_000) break;
     try {
-      const out = await callModel(name, messages, key, i === 0 ? 25_000 : 15_000);
+      const out = await callModel(name, messages, key, i === 0 && order.length > 1 ? 10_000 : 15_000);
       return { ...out, latencyMs: Date.now() - started, kind: "draft" };
     } catch (e) {
       lastError = e;
-      if (/error (402|429)/.test(String(e))) resting.set(name, Date.now() + 5 * 60_000);
+      if (/error (402|429)|abort/i.test(String(e))) resting.set(name, Date.now() + 5 * 60_000);
       console.error(`model ${name} failed`, e);
     }
   }
